@@ -52,7 +52,10 @@ for frame := range frames { // []int16, 160 samples for 20 ms
 - **Late frames.** A frame that takes longer than `Config.Budget` is original audio too,
   and `Bypassed`, but `Speech` is still the model's. Five late frames in a row are a
   fault. A CPU that saves power by clocking down can cause this at low load; on Linux,
-  use the `performance` governor.
+  the `performance` governor should avoid it.
+- **Too many calls.** The budget does not see how long a frame waited before `Process`.
+  Limit the number of calls yourself, to what your machine has been measured to sustain;
+  beyond that, frames fall further and further behind while most are not bypassed.
 - **Weights.** Only programs that import `weights` carry them (1.5 MB). They are
   the small model of RNNoise v0.2. `LoadModel` reads the regular one, or any other in
   the format of its `dump_weights_blob`.
