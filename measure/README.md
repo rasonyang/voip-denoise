@@ -40,7 +40,7 @@ the probe reaches a user of the library.
 | chain | what runs |
 |---|---|
 | `raw` | nothing |
-| `session` | this library, preset `Telephone`; its probability is also that of `Detect` |
+| `session` | this library, preset `Telephone`, with its small default weights; its probability is also that of `Detect` |
 | `v0.2` | current RNNoise weights at the native rate (`rnnoise-go` v0.4.0) |
 | `v0.2-floor12` | the same with attenuation limited to 12 dB |
 | `v0.2-48k`, `v0.2-little` | C reference, regular and small weights, resampled to 48 kHz and back |

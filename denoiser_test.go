@@ -44,7 +44,7 @@ func readData[T int16 | float32](t testing.TB, name string, skip int) []T {
 func testAudio(t testing.TB) []int16 { return readData[int16](t, "street_reply_8k.wav", 44) }
 
 // TestReference compares the kernel with two other implementations. What is
-// left between any two of the three is rounding.
+// left is rounding.
 func TestReference(t *testing.T) {
 	t.Parallel()
 	audio := testAudio(t)
