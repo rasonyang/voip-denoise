@@ -233,6 +233,9 @@ def analyse(name, meta, chain, clean, out, vad, fs, silero, asr):
             row[f"reply_p{q}"] = round(float(np.percentile(v, q)), 3)
         for t in (50, 90):
             row[f"reply_run{t}_ms"] = longest(v >= t / 100)
+        opened = np.flatnonzero(np.convolve(v >= 0.9, np.ones(10), "valid") > 9.5)
+        if len(opened):
+            row["gate_opens_ms"] = int(opened[0] + 10) * 10
     start, end = idx[0] / 100, idx[-1] / 100
     for k, t in vads.items():
         row[f"reply_{k}"] = int(any(s <= end and e >= start for s, e in t))
@@ -294,6 +297,7 @@ def main():
         for inp, fs, xs in (("8k-alaw", 8000, alaw8), ("8k-ulaw", 8000, ulaw8),
                             ("16k", 16000, lin16)):
             chains[f"{inp}/raw"] = fs, raw(xs)
+            chains[f"{inp}/session"] = fs, run_probe([a.go, str(fs), "session"], fs, xs, tmp)
             chains[f"{inp}/v0.2"] = fs, run_probe([a.go, str(fs), "0"], fs, xs, tmp)
         chains["8k-alaw/v0.2-floor12"] = 8000, run_probe([a.go, "8000", "-12"], 8000, alaw8, tmp)
         if a.c:

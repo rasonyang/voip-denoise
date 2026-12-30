@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """How long a freshly reset model needs to agree with one that never stopped.
 
-    python restart.py PROBE_V01_8K
+    python restart.py DELAY PROBE [ARG...]
+
+DELAY is that of the model in 10 ms steps; the probe must run at 8 kHz.
 
 Prints the difference in output level and speech probability against time since
 the reset, over restarts spread through the noisy test samples.
@@ -15,6 +17,7 @@ from scipy.signal import resample_poly
 import measure
 
 HOP, SPAN = 80, 150
+delay, probe = int(sys.argv[1]), sys.argv[2:]
 
 full, cut = {}, {}
 for name, meta, x, clean in measure.build():
@@ -25,8 +28,8 @@ for name, meta, x, clean in measure.build():
         cut[f"{name}@{s}"] = x[s * HOP:(s + SPAN) * HOP]
 
 with tempfile.TemporaryDirectory() as tmp:
-    a = measure.run_probe([sys.argv[1]], 8000, full, tmp, 1)
-    b = measure.run_probe([sys.argv[1]], 8000, cut, tmp, 1)
+    a = measure.run_probe(probe, 8000, full, tmp, delay)
+    b = measure.run_probe(probe, 8000, cut, tmp, delay)
 
 
 def level(x):

@@ -71,6 +71,23 @@ for b in BEDS:
 table(["bed", "reply", "chain", "clipped", "first 200 ms: lost ms", "lost", "gate",
        "recognised", "energy VAD on", "Silero on"], body)
 
+print("## Lead-ins, 8 kHz A-law\n\nThe 2 s of bed before each reply, without the first second for the gate: in how many")
+print("a turn starts too early, by each stand-in server VAD, and by a gate that opens after")
+print("100 ms at or over a probability of 0.9. Then the replies that open this gate, and how")
+print("long after their first active frame: median, 95th percentile, maximum in ms.\n")
+body = []
+for beds in (("none",), ("tv", "talkers"), ("street", "keyboard")):
+    for c in CHAINS:
+        g = [r for r in ROWS if r["chain"] == c and r["reply"] and r["bed"] in beds]
+        if not c.startswith("8k-alaw/"):
+            continue
+        cells = [sum(int(r[k]) > 0 for r in g) if g[0][k] else "" for k in ("bed_energy_turns", "bed_silero_turns")]
+        cells += [sum(int(r[k]) >= 100 for r in g) if g[0][k] else "" for k in ("bed_run90_ms", "reply_run90_ms")]
+        late = sorted(int(r["gate_opens_ms"]) for r in g if r["gate_opens_ms"])
+        cells.append(f"{late[len(late) // 2]}, {late[len(late) * 95 // 100]}, {late[-1]}" if late else "")
+        body.append([" and ".join(beds).replace("none", "quiet room"), c.split("/")[1], len(g), *cells])
+table(["bed", "chain", "samples", "energy", "Silero", "gate", "gate on reply", "opens after"], body)
+
 print("## Clipped first syllables by reply\n\nSpeech beds are tv and talkers, noise beds are street and keyboard; both levels")
 print("of bed and reply together.\n")
 kinds = {"haode": "好的", "buxuyao": "不需要", "sentence": "sentence (synthetic)", "human": "sentence (human)"}

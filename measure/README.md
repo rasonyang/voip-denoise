@@ -13,7 +13,7 @@ the probe reaches a user of the library.
 | `measure.py` | mixes the clips, runs the probes, writes `results/samples.csv` |
 | `summary.py` | prints the CSV as the tables in `results/summary.md` |
 | `restart.py` | measures convergence after a reset, `results/restart.md` |
-| `probe/`, `probe.c` | run raw audio through the Go port and the C reference |
+| `probe/`, `probe.c` | run raw audio through this library, the Go port and the C reference |
 | `v01-native-rate.patch` | lets RNNoise v0.1.1 run at 8 and 16 kHz; BSD-3-Clause like the code it changes |
 
 ## Test samples
@@ -40,6 +40,7 @@ the probe reaches a user of the library.
 | chain | what runs |
 |---|---|
 | `raw` | nothing |
+| `session` | this library, preset `Telephone`; its probability is also that of `Detect` |
 | `v0.2` | current RNNoise weights at the native rate (`rnnoise-go` v0.4.0) |
 | `v0.2-floor12` | the same with attenuation limited to 12 dB |
 | `v0.2-48k`, `v0.2-little` | C reference, regular and small weights, resampled to 48 kHz and back |
@@ -63,6 +64,7 @@ the reply), `reply_*` the active span of the reply.
 | `first_loss_db` | mean loss of the reply in the active frames of its first 200 ms, each capped at 40 dB |
 | `first_lost_ms` | how much of those 200 ms lost more than 10 dB |
 | `clipped` | 1 if `first_lost_ms` is 40 or more |
+| `gate_opens_ms` | from the first active frame of the reply until its probability has been at or over 0.9 for 100 ms; empty if never |
 | `reply_lost` | share of all active reply frames that lost more than 10 dB |
 | `asr_ok`, `asr_text` | whether SenseVoice still finds the words of the reply, and what it heard |
 
@@ -72,7 +74,7 @@ speech.
 
 ## Running it
 
-Python 3.12 with `requirements.txt`. The recorded run took two minutes on an
+Python 3.12 with `requirements.txt`. The recorded run took 75 seconds on an
 Apple M3 Max (macOS 27.2.1, Go 1.27.5, Apple clang 21).
 
 ```sh
@@ -97,7 +99,7 @@ python measure.py --go $W/probe_v02 --c $W/probe_c --little $W/probe_little \
     --v01 $W/probe_v01 --v01-8k $W/probe_v01_8000 --v01-16k $W/probe_v01_16000 \
     --gtcrn gtcrn_simple.onnx --silero silero_vad.onnx --asr SENSEVOICE_DIR
 python summary.py > results/summary.md
-python restart.py $W/probe_v01_8000 > results/restart.md
+python restart.py 2 $W/probe_v02 8000 session > results/restart.md
 ```
 
 The three models are optional and come from the
