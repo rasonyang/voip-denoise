@@ -1,0 +1,75 @@
+diff --git a/src/denoise.c b/src/denoise.c
+index ec9bc41..f396b3f 100644
+--- a/src/denoise.c
++++ b/src/denoise.c
+@@ -42,13 +42,16 @@
+ #include "rnn_data.h"
+ 
+ #define FRAME_SIZE_SHIFT 2
+-#define FRAME_SIZE (120<<FRAME_SIZE_SHIFT)
++#ifndef RATE
++#define RATE 48000
++#endif
++#define FRAME_SIZE (RATE/100)
+ #define WINDOW_SIZE (2*FRAME_SIZE)
+ #define FREQ_SIZE (FRAME_SIZE + 1)
+ 
+-#define PITCH_MIN_PERIOD 60
+-#define PITCH_MAX_PERIOD 768
+-#define PITCH_FRAME_SIZE 960
++#define PITCH_MIN_PERIOD (RATE/800)
++#define PITCH_MAX_PERIOD (RATE/1000*16)
++#define PITCH_FRAME_SIZE WINDOW_SIZE
+ #define PITCH_BUF_SIZE (PITCH_MAX_PERIOD+PITCH_FRAME_SIZE)
+ 
+ #define SQUARE(x) ((x)*(x))
+@@ -105,7 +108,7 @@ static void compute_band_energy(float *bandE, const kiss_fft_cpx *X) {
+     int j;
+     int band_size;
+     band_size = (eband5ms[i+1]-eband5ms[i])<<FRAME_SIZE_SHIFT;
+-    for (j=0;j<band_size;j++) {
++    for (j=0;j<band_size && (eband5ms[i]<<FRAME_SIZE_SHIFT) + j<FREQ_SIZE;j++) {
+       float tmp;
+       float frac = (float)j/band_size;
+       tmp = SQUARE(X[(eband5ms[i]<<FRAME_SIZE_SHIFT) + j].r);
+@@ -130,7 +133,7 @@ static void compute_band_corr(float *bandE, const kiss_fft_cpx *X, const kiss_ff
+     int j;
+     int band_size;
+     band_size = (eband5ms[i+1]-eband5ms[i])<<FRAME_SIZE_SHIFT;
+-    for (j=0;j<band_size;j++) {
++    for (j=0;j<band_size && (eband5ms[i]<<FRAME_SIZE_SHIFT) + j<FREQ_SIZE;j++) {
+       float tmp;
+       float frac = (float)j/band_size;
+       tmp = X[(eband5ms[i]<<FRAME_SIZE_SHIFT) + j].r * P[(eband5ms[i]<<FRAME_SIZE_SHIFT) + j].r;
+@@ -155,7 +158,7 @@ static void interp_band_gain(float *g, const float *bandE) {
+     int j;
+     int band_size;
+     band_size = (eband5ms[i+1]-eband5ms[i])<<FRAME_SIZE_SHIFT;
+-    for (j=0;j<band_size;j++) {
++    for (j=0;j<band_size && (eband5ms[i]<<FRAME_SIZE_SHIFT) + j<FREQ_SIZE;j++) {
+       float frac = (float)j/band_size;
+       g[(eband5ms[i]<<FRAME_SIZE_SHIFT) + j] = (1-frac)*bandE[i] + frac*bandE[i+1];
+     }
+@@ -345,7 +348,7 @@ static int compute_frame_features(DenoiseState *st, kiss_fft_cpx *X, kiss_fft_cp
+   for (i=0;i<NB_DELTA_CEPS;i++) features[NB_BANDS+2*NB_DELTA_CEPS+i] = tmp[i];
+   features[NB_BANDS+2*NB_DELTA_CEPS] -= 1.3;
+   features[NB_BANDS+2*NB_DELTA_CEPS+1] -= 0.9;
+-  features[NB_BANDS+3*NB_DELTA_CEPS] = .01*(pitch_index-300);
++  features[NB_BANDS+3*NB_DELTA_CEPS] = .01*(pitch_index*(48000/RATE)-300);
+   logMax = -2;
+   follow = -2;
+   for (i=0;i<NB_BANDS;i++) {
+@@ -467,7 +470,13 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
+   float gf[FREQ_SIZE]={1};
+   float vad_prob = 0;
+   int silence;
++#if RATE == 48000
+   static const float a_hp[2] = {-1.99599, 0.99600};
++#elif RATE == 16000
++  static const float a_hp[2] = {-1.987958, 0.988048};
++#elif RATE == 8000
++  static const float a_hp[2] = {-1.975882, 0.976239};
++#endif
+   static const float b_hp[2] = {-2, 1};
+   biquad(x, st->mem_hp_x, in, b_hp, a_hp, FRAME_SIZE);
+   silence = compute_frame_features(st, X, P, Ex, Ep, Exp, features, x);
