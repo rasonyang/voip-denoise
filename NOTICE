@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0; see LICENSE.
 
 pitch.go, model.go and denoiser.go are ported from RNNoise
 (https://github.com/xiph/rnnoise, commit 70f1d256), and weights/telephone.bin is
-its trained model. How they run at 8 and 16 kHz follows rnnoise-go
+its small trained model. How they run at 8 and 16 kHz follows rnnoise-go
 (https://github.com/VoiceBlender/rnnoise-go, v0.4.0), a port of RNNoise under the
 same licence. These parts are covered by the following notice.
 

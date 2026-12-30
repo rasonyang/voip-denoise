@@ -43,14 +43,19 @@ for frame := range frames { // []int16, 160 samples for 20 ms
   audio in the frame after the call.
 - **Gate.** A gate on `Speech` that waited for 100 ms at or over 0.9 stayed shut on
   almost all noise in our samples. Half the replies took it 120 ms or longer to open,
-  and 5% more than 250 ms, so keep the last 250 ms of audio and send them first when it
+  and 6% more than 250 ms, so keep the last 250 ms of audio and send them first when it
   opens. A low voice in loud traffic may not open it at all.
-- **Faults.** If a frame takes too long (`Config.Budget`), the model yields NaN or
-  infinity, or the length of a frame is not a multiple of 10 ms, the original audio
-  passes, `Bypassed` is set and `Speech` is 1. The model returns by itself, after 1.5 s
-  or, for a wrong length, 0.5 s. `Stats` counts all of this.
-- **Weights.** Only programs that import `weights` carry them (3.5 MB). `LoadModel`
-  reads other RNNoise weights in the format of its `dump_weights_blob`.
+- **Faults.** If the model yields NaN or infinity, or the length of a frame is not a
+  multiple of 10 ms, the original audio passes, `Bypassed` is set and `Speech` is 1. The
+  model returns by itself, after 1.5 s or, for a wrong length, 0.5 s. `Stats` counts all
+  of this.
+- **Late frames.** A frame that takes longer than `Config.Budget` is original audio too,
+  and `Bypassed`, but `Speech` is still the model's. Five late frames in a row are a
+  fault. A CPU that saves power by clocking down can cause this at low load; on Linux,
+  use the `performance` governor.
+- **Weights.** Only programs that import `weights` carry them (1.5 MB). They are
+  the small model of RNNoise v0.2. `LoadModel` reads the regular one, or any other in
+  the format of its `dump_weights_blob`.
 
 What was measured, and how it works, is in [DESIGN.md](DESIGN.md). To replay a
 recording and see what it costs on your machine:

@@ -37,8 +37,9 @@ type Config struct {
 	// SampleRate is 8000 or 16000.
 	SampleRate int
 	Preset     Preset
-	// Budget is the longest a Process call may take before the session goes
-	// into bypass. Zero means half the duration of the audio in the call.
+	// Budget is the longest a Process call may take. What is late is bypassed;
+	// after five late calls in a row the model rests for 1.5 s. Zero means
+	// half the duration of the audio in the call.
 	Budget time.Duration
 }
 
@@ -46,10 +47,10 @@ type Config struct {
 type Result struct {
 	// Speech is the speech probability, 0 to 1: the highest of the 10 ms
 	// steps in the frame. It is 1 when no model result is available (preset
-	// Off, or bypass), so a gate that looks only at Speech stays open.
+	// Off, or bypass), so a gate that looks only at Speech stays open. A call
+	// that is merely late still has a result.
 	Speech float32
-	// Bypassed is true if a fault kept the model from handling any part of
-	// the frame.
+	// Bypassed is true if a fault made any part of the frame original audio.
 	Bypassed bool
 }
 
@@ -63,6 +64,10 @@ type Stats struct {
 }
 
 const (
+	// A call is late now and then on any machine. Only maxLate late calls in a
+	// row are a fault.
+	maxLate = 5
+
 	// After a fault other than a bad length, the model rests for holdSteps.
 	// It then runs unheard for warmUpSteps, until its state has settled.
 	// A step is 10 ms.
@@ -91,6 +96,7 @@ type Session struct {
 	tail     []float32
 	tailLeft int
 
+	late         int // calls over budget in a row
 	hold, warmUp int // steps left
 	stats        Stats
 }
@@ -173,7 +179,7 @@ func (s *Session) steps(frame []int16) (r Result) {
 	if budget == 0 {
 		budget = 5 * time.Millisecond * time.Duration(len(frame)/s.hop)
 	}
-	start := s.now()
+	start, late := s.now(), false
 	for ; len(frame) > 0; frame = frame[s.hop:] {
 		step := frame[:s.hop]
 		if s.hold > 0 {
@@ -191,9 +197,13 @@ func (s *Session) steps(frame []int16) (r Result) {
 		case !s.finite(speech):
 			s.stats.NonFinite++
 			s.fault()
-		case s.now().Sub(start) > budget:
+		case !late && s.now().Sub(start) > budget:
+			late = true
 			s.stats.Overruns++
-			s.fault()
+			s.late++
+			if s.late == maxLate {
+				s.fault()
+			}
 		}
 		if s.hold > 0 || s.warmUp > 0 {
 			if s.hold == 0 {
@@ -204,11 +214,18 @@ func (s *Session) steps(frame []int16) (r Result) {
 			continue
 		}
 		r.Speech = max(r.Speech, speech)
-		if s.preset == Detect {
+		if late {
+			// The model has kept up with the audio, so the next call can use it.
+			s.pass(step)
+			r.Bypassed = true
+		} else if s.preset == Detect {
 			s.pass(step)
 		} else if s.mix(step) {
 			r.Bypassed = true
 		}
+	}
+	if !late {
+		s.late = 0
 	}
 	return r
 }

@@ -49,16 +49,16 @@ func newTestSession(t testing.TB, m *Model, cfg Config) *Session {
 	return s
 }
 
-// slow makes the next call of s run over budget.
-func slow(s *Session) {
-	calls := 0
+// slow makes the next n calls of s run over budget. Such a call reads the
+// clock twice: when it starts and when it finds that it is late.
+func slow(s *Session, n int) {
+	reads := 0
 	s.now = func() time.Time {
-		calls++
-		if calls == 2 {
+		reads++
+		if reads == 2*n {
 			s.now = time.Now
-			return time.Now().Add(2 * time.Hour)
 		}
-		return time.Now()
+		return time.Now().Add(time.Duration(reads%2) * -2 * time.Hour)
 	}
 }
 
@@ -151,7 +151,7 @@ func TestOriginal(t *testing.T) {
 					n = random.IntN(3 * s.hop)
 				}
 				if random.IntN(20) == 0 {
-					slow(s)
+					slow(s, 1)
 				}
 				n = min(n, len(rest))
 				s.Process(rest[:n])
@@ -185,7 +185,7 @@ func TestTransitions(t *testing.T) {
 			case 0:
 				n = 1 + random.IntN(2*s.hop-1)
 			case 1:
-				slow(s)
+				slow(s, 1)
 			case 2:
 				s.model.net.gru[0][0] = float32(math.NaN())
 			}
@@ -233,7 +233,7 @@ func TestRecovery(t *testing.T) {
 			stats Stats
 		}{
 			// The overrun shows after the first of two steps.
-			{"overrun", slow, 160, second*3/2 + 1, Stats{Overruns: 1}},
+			{"overrun", func(s *Session) { s.late = maxLate - 1; slow(s, 1) }, 160, second*3/2 + 1, Stats{Overruns: 1}},
 			{"NaN", func(s *Session) { s.model.net.gru[0][0] = float32(math.NaN()) }, 160, second*3/2 + 1, Stats{NonFinite: 1}},
 			{"length", func(*Session) {}, 161, second/2 + 1, Stats{BadLength: 1}},
 			{"empty", func(*Session) {}, 0, second/2 + 1, Stats{BadLength: 1}},
@@ -270,6 +270,48 @@ func TestRecovery(t *testing.T) {
 					t.Errorf("stats are %+v, want %+v", s.Stats(), c.stats)
 				}
 			})
+		}
+	}
+}
+
+// TestLate checks that a few late calls cost no more than themselves, and
+// that maxLate of them in a row stop the model.
+func TestLate(t *testing.T) {
+	for _, preset := range []Preset{Detect, Telephone} {
+		s := newTestSession(t, unityModel(), Config{SampleRate: 8000, Preset: preset})
+		in := sine(8000, 8000, 200, 8000)
+		run := func() Result {
+			frame := in[:160]
+			in = in[160:]
+			return s.Process(frame)
+		}
+		run()
+		for range 2 {
+			slow(s, maxLate-1)
+			for i := range maxLate - 1 {
+				if r := run(); !r.Bypassed || r.Speech == 1 {
+					t.Fatalf("preset %d, late call %d: %+v", preset, i, r)
+				}
+			}
+			// Telephone needs a step to fade the model back in.
+			if r := run(); r.Bypassed != (preset == Telephone) || r.Speech == 1 {
+				t.Fatalf("preset %d, first call on time: %+v", preset, r)
+			}
+			if r := run(); r.Bypassed || r.Speech == 1 {
+				t.Fatalf("preset %d, second call on time: %+v", preset, r)
+			}
+		}
+		slow(s, maxLate)
+		for range maxLate - 1 {
+			run()
+		}
+		for i := range 2 {
+			if r := run(); r != (Result{Speech: 1, Bypassed: true}) {
+				t.Errorf("preset %d, call %d after too many late ones: %+v", preset, i, r)
+			}
+		}
+		if got := s.Stats().Overruns; got != 3*maxLate-2 {
+			t.Errorf("preset %d: %d overruns, want %d", preset, got, 3*maxLate-2)
 		}
 	}
 }
