@@ -38,8 +38,9 @@ type Config struct {
 	SampleRate int
 	Preset     Preset
 	// Budget is the longest a Process call may take. What is late is bypassed;
-	// after five late calls in a row the model rests for 1.5 s. Zero means
-	// half the duration of the audio in the call.
+	// after five late calls in a row the model rests for 1.5 s. Time that a
+	// frame waited before the call does not count. Zero means half the
+	// duration of the audio in the call.
 	Budget time.Duration
 }
 

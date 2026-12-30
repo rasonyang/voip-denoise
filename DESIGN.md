@@ -220,30 +220,51 @@ figures from there are for development only.
 ### Record
 
 Commit a951bc0, Go 1.27.5, default options and weights, input
-`testdata/street_reply_8k.wav`, preset `Detect`. "Regular" is the regular model, loaded
-with `-model`; on the i7 at commit e0c1072 with `-calls 2000 -rounds 200`, on the M3 at
-6dc21de.
+`testdata/street_reply_8k.wav`, preset `Detect`. The Xeon ran 61c1b7f, which has the same
+code, with `-calls 3000 -rounds 200`. "Regular" is the regular model, loaded with `-model`;
+on the i7 at commit e0c1072 with `-calls 2000 -rounds 200`, on the M3 at 6dc21de.
 
 ```sh
 taskset -c 2 ./voipdenoise-replay street_reply_8k.wav       # Linux
 ./voipdenoise-replay testdata/street_reply_8k.wav           # macOS
 ```
 
-| per 20 ms frame | i7-4770HQ, Linux | regular | M3 Max, macOS | regular |
-|---|---|---|---|---|
-| median P50, spread over five runs | 1.257 ms, 0.1% | 2.968 ms, 0.3% | 0.512 ms, 1.1% | 1.245 ms, 0.3% |
-| highest P99 | 1.413 ms | 3.319 ms | 0.610 ms | 1.389 ms |
-| highest maximum | 2.959 ms | 6.735 ms | 6.702 ms | 4.105 ms |
-| allocations, bypassed frames | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
-| concurrent calls on one core | 15 | 6 | 36 | 14 |
+| per 20 ms frame | Xeon Gold 6133, Linux | i7-4770HQ, Linux | regular | M3 Max, macOS | regular |
+|---|---|---|---|---|---|
+| median P50, spread over five runs | 2.101 ms, 0.3% | 1.257 ms, 0.1% | 2.968 ms, 0.3% | 0.512 ms, 1.1% | 1.245 ms, 0.3% |
+| highest P99 | 2.271 ms | 1.413 ms | 3.319 ms | 0.610 ms | 1.389 ms |
+| highest maximum | 3.271 ms | 2.959 ms | 6.735 ms | 6.702 ms | 4.105 ms |
+| allocations, bypassed frames | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| concurrent calls on one core | 9 | 15 | 6 | 36 | 14 |
 
-The i7 is a laptop CPU of 2014 (4 cores, 8 threads) with the `schedutil` governor. Two
-things seen there matter for a server, in a test program that is not part of this
-repository:
+The Xeon is a server with 2 x 20 cores, the `powersave` governor and other services
+running; the process ran at `nice 19`. The i7 is a laptop CPU of 2014 with 4 cores and
+the `schedutil` governor.
 
-- Two threads on one core did no more work than one. Count cores, not threads.
-- With a frame due every 20 ms for each call, frames were late at low load rather than at
-  high load, because the CPU clocks down: 8 of 3,200 with 8 calls, none of 16,000 with
-  40 calls. The `performance` governor should avoid this; it was not tried.
+### Many calls at once
 
-There is no figure from a production server yet.
+A test program that is not part of this repository ran many `Detect` sessions in one
+process, with a frame due every 20 ms for each. On the Xeon it was held to one thread on
+each of eight cores, 8 s per line. Done is the time from when a frame was due until it was
+processed.
+
+| calls | mean clock | done, P99 | bypassed frames |
+|---|---|---|---|
+| 8 | 1.0 GHz | 5.3 ms | 0 of 3,200 |
+| 16 | 1.1 GHz | 5.4 ms | 1 of 6,400 |
+| 32 | 1.5 GHz | 5.1 ms | 0 of 12,800 |
+| 64 | 2.1 GHz | 5.3 ms | 0 of 25,600 |
+| 72 | not read | 13.8 ms | 102 of 28,800 |
+| 80 | not read | 542 ms | 2,138 of 32,000 |
+| 96 | 2.1 GHz | 2.3 s | 3,382 of 38,400 |
+
+- **The budget does not protect against too many calls.** It covers the time inside
+  `Process`, not the time a frame waits for a thread. With 96 calls frames were seconds
+  behind, and only 9% were bypassed. The caller has to limit the number of calls.
+- **Low load.** CPUs clock down when they have little to do. The Xeon kept well within the
+  budget at 1.0 GHz. On the i7, 8 of 3,200 frames were late with 8 calls, and none of
+  16,000 with 40. The `performance` governor should avoid this; it was not tried.
+- **Two threads on a core** helped on the Xeon: with both threads of the eight cores, 88
+  calls ran without a bypassed frame. On the i7 they did no more work than one. Measure
+  before counting on them.
+- Eight cores say little about all forty, which share clock, cache and memory.
